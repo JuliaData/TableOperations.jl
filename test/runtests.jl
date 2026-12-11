@@ -218,6 +218,27 @@ table = ctable |> TableOperations.select("A") |> Tables.columntable
 @test length(table) == 1
 @test isequal(table.A, [1, missing, 3])
 
+@testset "Positional access follows the selected column order" begin
+    cols = (A = [11, 12], B = [21, 22], C = [31, 32])
+    for selectors in ((:C, :A), (3, 1), ("C", "A"), (Int16(3), Int16(1)))
+        selected = TableOperations.select(cols, selectors...)
+        @test Tables.columnnames(selected) == (:C, :A)
+        @test Tables.getcolumn(selected, 1) === cols.C
+        @test Tables.getcolumn(selected, 2) === cols.A
+        @test_throws BoundsError Tables.getcolumn(selected, 3)
+        @test Tables.matrix(selected) == [31 11; 32 12]
+        @test Tables.getcolumn(TableOperations.select(selected, 2), 1) === cols.A
+        rows = TableOperations.select(Tables.rowtable(cols), selectors...)
+        @test Tables.rowtable(rows) == [(C = 31, A = 11), (C = 32, A = 12)]
+    end
+
+    selected = cols |> TableOperations.select("C", "A")
+    partitions = Tables.partitioner((selected, selected))
+    joined = TableOperations.joinpartitions(partitions)
+    @test joined.C == [31, 32, 31, 32]
+    @test joined.A == [11, 12, 11, 12]
+end
+
 # column re-ordering
 table = ctable |> TableOperations.select(:A, :C) |> Tables.columntable
 @test length(table) == 2
