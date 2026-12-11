@@ -85,13 +85,17 @@ Create a lazy wrapper that satisfies the Tables.jl interface and keeps only the 
 function select end
 
 select(names::Symbol...) = x->select(x, names...)
-select(names::String...) = x->select(x, Base.map(Symbol, names)...)
-select(inds::Integer...) = x->select(x, Base.map(Int, inds)...)
+select(names::String...) = x->select(x, names...)
+select(inds::Integer...) = x->select(x, inds...)
+
+_selector(name::Symbol) = name
+_selector(name::String) = Symbol(name)
+_selector(i::Integer) = Int(i)
 
 function select(x::T, names...) where {T}
     colaccess = Tables.columnaccess(T)
     r = colaccess ? Tables.columns(x) : Tables.rows(x)
-    return Select{typeof(r), colaccess, names}(r)
+    return Select{typeof(r), colaccess, Base.map(_selector, names)}(r)
 end
 
 Tables.istable(::Type{<:Select}) = true
@@ -135,7 +139,10 @@ end
 
 # columns: make Select property-accessible
 Tables.getcolumn(s::Select{T, true, names}, nm::Symbol) where {T, names} = Tables.getcolumn(getfield(s, 1), nm)
-Tables.getcolumn(s::Select{T, true, names}, i::Int) where {T, names} = Tables.getcolumn(getfield(s, 1), i)
+function Tables.getcolumn(s::Select{T, true, names}, i::Int) where {T, names}
+    # Keep direct source access for an empty selection.
+    return Tables.getcolumn(getfield(s, 1), isempty(names) ? i : names[i])
+end
 Tables.columnnames(s::Select{T, true, names}) where {T, names} = namesubset(Tables.columnnames(getfield(s, 1)), names)
 Tables.columnaccess(::Type{Select{T, C, names}}) where {T, C, names} = C
 Tables.columns(s::Select{T, true, names}) where {T, names} = s
